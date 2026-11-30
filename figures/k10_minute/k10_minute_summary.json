@@ -1,0 +1,46 @@
+{
+ "trial": "T06, run 15, Fixed K",
+ "window_model_s": [
+  728.0,
+  788.0
+ ],
+ "k_level_pct": 10.0,
+ "strides_in_window": 44,
+ "strides_used": 44,
+ "stride_time_s": [
+  1.332,
+  0.034
+ ],
+ "peak_command_Nm": [
+  9.1,
+  0.72
+ ],
+ "peak_measured_Nm": [
+  8.77,
+  0.87
+ ],
+ "peak_est_moment_Nm_per_kg": [
+  1.138,
+  0.089
+ ],
+ "rms_error_Nm": 0.789,
+ "rms_error_pct_of_peak_cmd": 8.7,
+ "rms_error_stance_Nm": 0.855,
+ "measured_lag_ms": 21,
+ "drive_enabled_frac": 1.0,
+ "torque_on_frac": 0.565,
+ "slack_samples": 110,
+ "overshoot_samples": 240,
+ "guard_flags": "none: run 15 had no torque guard (slack floor / jam cut came with run 16b)",
+ "selection": {
+  "cv": 0.025682161564234654,
+  "bad": 350,
+  "drive_off_frac": 0.0,
+  "strides": 44
+ },
+ "notes": [
+  "estimated ankle moment is reconstructed from the logged command: moment = demand / (K/100 x body mass); the Bi-LSTM moment itself was not in the T06 file log",
+  "stance = insole pressure sum above 15 % of the median stride peak (no stance flag in the file log)",
+  "command = logged demand torque (5431 col 28), upstream of the standing-still gate; the gate stays open while walking"
+ ]
+}

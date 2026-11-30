@@ -1,0 +1,2 @@
+k10_minute_timeseries: T06, one minute at K 10 %. (a) assistance level in use, (b) torque command (dashed) and measured torque (solid), (c) estimated ankle moment, grey = stance from insole pressure.
+k10_minute_gaitcycle: T06, K 10 %, (model time 728-788 s): mean +- SD over n = 44 strides (heel strike to heel strike; strides within +-20 % of the median 1.33 s). Dotted line: mean toe-off (64 % gait cycle, from insole pressure). Estimated moment reconstructed from the command (demand / (K x body mass)).
