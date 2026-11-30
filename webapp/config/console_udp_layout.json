@@ -1,6 +1,6 @@
 {
   "port": 5433,
-  "format": "<47f",
+  "format": "<49f",
   "period_ms": 10,
   "note": "console values not on the main bus; 5431 and 5432 unchanged",
   "columns": [
@@ -332,6 +332,20 @@
       "unit": "%",
       "description": "assistance ramp ceiling now (0 while Assist/Motor off; rises by the step per heel strike; 10 = done; run 16g)",
       "column": 46
+    },
+    {
+      "name": "swing_fade_ms",
+      "tag": "GRD_SwingFadeMs",
+      "unit": "ms",
+      "description": "swing zero fade-out time in use (5436 index 11; -1 = off, 0 = hard cut; run 16g)",
+      "column": 47
+    },
+    {
+      "name": "swing_gain",
+      "tag": "SWG_Gain",
+      "unit": "",
+      "description": "swing zero gain now (1 in stance, fades to 0 after toe-off, 0 in swing; run 16g)",
+      "column": 48
     }
   ]
 }

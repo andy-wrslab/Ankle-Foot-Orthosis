@@ -51,9 +51,10 @@ def layouts():
     adv = json.load(open(os.path.join(ROUND1, "settings_adv_udp_layout.json"), encoding="utf-8"))
     r16b = json.load(open(os.path.join(FIX, "run16b_console_udp_layout.json"), encoding="utf-8"))
     n = names_of(con)
-    # round1 moved on to run 16g ('<47f': + assist_ramp_step / assist_ramp_cap); cols 0-44 as 16c
-    check("round1 console layout: '<45f' (16c) or '<47f' (16g, + ramp step / cap)", (con["format"], len(n)) in (("<45f", 45), ("<47f", 47))
-          and n[45:] in ([], ["assist_ramp_step", "assist_ramp_cap"]), con["format"])
+    # round1 moved on to run 16g ('<49f': + ramp step / cap, swing fade / gain); cols 0-44 as 16c
+    check("round1 console layout: '<45f' (16c) or '<49f' (16g, + ramp step / cap, swing fade / gain)",
+          (con["format"], len(n)) in (("<45f", 45), ("<49f", 49))
+          and n[45:] in ([], ["assist_ramp_step", "assist_ramp_cap", "swing_fade_ms", "swing_gain"]), con["format"])
     check("cols 0-43 = run 16b unchanged", n[:44] == names_of(r16b), n[:44])
     check("col 44 = standstill_fade_ms", n[44] == "standstill_fade_ms", n[44:])
     import training_worker as TW

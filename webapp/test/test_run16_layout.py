@@ -142,7 +142,8 @@ def guard_link():
     lk = U.GuardLink({"udp": {"send_host": "127.0.0.1", "guard_port": 15436}}, lambda: (dict(echo["row"]), echo["age"], echo["cols"]),
                      sender=lambda data, addr: sent.append((data, addr)), start_thread=False,
                      layout_path=os.path.join(ROUND1, "settings_guard_udp_layout.json"))
-    check("5436 link: fields in the round1 layout order", list(lk.FIELDS) == GUARD_FIELDS, lk.FIELDS)
+    check("5436 link: fields in the round1 layout order (+ [11] swing_fade_ms from run 16g)", list(lk.FIELDS)[:8] == GUARD_FIELDS
+          and list(lk.FIELDS)[8:] in ([], ["swing_fade_ms"]), lk.FIELDS)
     lk.tick()
     check("5436: adopt from the echo, nothing sent", not sent and lk.state.get("jam_ms") == 150.0, (sent, lk.state))
     r = lk.press("slack_thr_nm", -1.0)

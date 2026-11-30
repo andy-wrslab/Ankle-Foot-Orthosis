@@ -52,7 +52,7 @@ PACKET = struct.Struct("<8f")
 FIELDS = ("side", "mass", "mode", "k", "gyro")          # packet slots 3..7
 ECHO_COL = {"side": "side", "mass": "bif_mass_kg", "mode": "assist_mode", "k": "fixed_k_pct",
             "gyro": "gyro_cal_request"}
-from echo_sizes import ADV_UDP_MIN, GUARD_UDP_MIN, UDP_SETTINGS_MIN  # noqa: E402
+from echo_sizes import ADV_UDP_MIN, GUARD_UDP_MIN, RAMP_MIN, UDP_SETTINGS_MIN  # noqa: E402
 
 ECHO_N = UDP_SETTINGS_MIN                 # 18 (echo_sizes)
 STALE_S = 0.75             # echo older than this: link stalled -> frozen
@@ -471,6 +471,7 @@ class AdvLink(SettingsLink):
     UNSET: Dict[str, float] = {}
 
     LAYOUT = ADV_LAYOUT
+    WAS_RESERVED = {"assist_ramp_step": 1.0}   # run 16g [14]; default 1 %
 
     def __init__(self, cfg, echo_fn, layout_path: Optional[str] = None, **kw):
         fields, rules, lay = load_adv_layout(layout_path or self.LAYOUT)
@@ -578,11 +579,13 @@ class AdvLink(SettingsLink):
                 out.append(float(self.seq))
             elif name.startswith("reserved"):
                 out.append(0.0)
-            elif name == "assist_ramp_step" and (self.state or {}).get(name) is None and name not in self.pending:
-                # [14] was reserved_spring before run 16g: a build that does not echo the ramp
-                # step gets 0 there (ignored), as before; on 16g the echoed step in use is sent
-                # (never 0 by accident: that would switch the fade-in off on every Confirm)
-                out.append(0.0)
+            elif name in self.WAS_RESERVED and (self.state or {}).get(name) is None and name not in self.pending:
+                # reserved before run 16g: a build that does not echo it gets 0 there (ignored), as
+                # before; on 16g the echoed value in use is sent (5435 [14] ramp step: 0 = no ramp;
+                # 5436 [11] swing fade: 0 = HARD CUT), never 0 by accident on an unrelated Confirm.
+                # A 16g echo without the value yet (cannot happen once adopted): the default.
+                row, age, cols = self._echo()
+                out.append(float(self.WAS_RESERVED[name]) if (cols or 0) >= RAMP_MIN else 0.0)
             else:
                 out.append(float(values.get(name, float("nan"))))
         return tuple(out)
@@ -606,7 +609,23 @@ class GuardLink(AdvLink):
     SEQ_COL = "guard_seq"
     ECHO_N = GUARD_UDP_MIN                     # 44 (echo_sizes)
     PORT_KEY, PORT_DEFAULT = "guard_port", 5436
-    LAYOUT = GUARD_LAYOUT                      # [11] reserved -> 0 (SLOTS)
+    LAYOUT = GUARD_LAYOUT                      # [11] swing_fade_ms from run 16g (reserved before)
+    WAS_RESERVED = {"swing_fade_ms": 100.0}    # run 16g [11]; default 100 ms (0 would be a HARD CUT)
+    SWING = "swing_fade_ms"                    # -1 = off, 0 = hard cut, 1..300 ms
+
+    def __init__(self, cfg, echo_fn, layout_path: Optional[str] = None, **kw):
+        super().__init__(cfg, echo_fn, layout_path=layout_path, **kw)
+        if self.SWING in self.RULES:           # the rule text gives 1..300; -1 and 0 are valid too
+            self.RULES[self.SWING] = {"min": -1.0, "max": 300.0, "int": False}
+
+    def valid(self, field: str, v: Any) -> bool:
+        if field == self.SWING:
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                return False
+            return math.isfinite(f) and (f in (-1.0, 0.0) or 1.0 <= f <= 300.0)
+        return super().valid(field, v)
 
     def check(self, field: str, value: Any) -> Optional[str]:
         r = self.RULES.get(field)
@@ -616,6 +635,8 @@ class GuardLink(AdvLink):
             f = float(value)
         except (TypeError, ValueError):
             return "not a number"
+        if field == self.SWING:
+            return None if self.valid(field, f) else f"{f:g}: -1 (off), 0 (hard cut) or 1..300 ms"
         if not math.isfinite(f) or not (r["min"] <= f <= r["max"]):
             return f"{f:g} is outside {r['min']:g}..{r['max']:g}"
         if r["int"] and f != int(f):

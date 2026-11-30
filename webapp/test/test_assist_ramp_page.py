@@ -1,7 +1,7 @@
 """Page side of the run-16g assist fade-in (Andy Nov 24 16:00-16:27), offline (in-process fake
 device, no sockets to the Speedgoat):
-- 5433 echo '<47f': col 45 assist_ramp_step in use, col 46 assist_ramp_cap now;
-- 5435 [14] = assist_ramp_step: on a 47-float build every Advanced Confirm sends the ECHOED step
+- 5433 echo <49f: col 45 assist_ramp_step in use, col 46 assist_ramp_cap now;
+- 5435 [14] = assist_ramp_step: on a 49-float build every Advanced Confirm sends the ECHOED step
   (an unrelated Confirm never switches the fade-in off); on a 45-float build (16f) [14] stays 0;
 - the Advanced field "Assist ramp per step" goes through Confirm (one packet), 0..10, a value
   outside is refused; the cap is read-only (never sent);
@@ -36,11 +36,11 @@ def f32(x):
 
 def layouts():
     import echo_sizes as ES
-    check("echo sizes: ... 45, 47", ES.ECHO_SIZES[-2:] == (45, 47) and ES.RAMP_MIN == 47, ES.ECHO_SIZES)
+    check("echo sizes: ... 45, 49", ES.ECHO_SIZES[-2:] == (45, 49) and ES.RAMP_MIN == 49, ES.ECHO_SIZES)
     con = json.load(open(os.path.join(APP, "config", "console_udp_layout.json"), encoding="utf-8"))
     cols = {c["column"]: c["name"] for c in con["columns"]} if "columns" in con else {}
-    check("page console layout '<47f': col 45 assist_ramp_step, col 46 assist_ramp_cap",
-          con["format"] == "<47f" and cols.get(45) == "assist_ramp_step" and cols.get(46) == "assist_ramp_cap", (con["format"], cols.get(45), cols.get(46)))
+    check("page console layout <49f: col 45 assist_ramp_step, col 46 assist_ramp_cap",
+          con["format"] == "<49f" and cols.get(45) == "assist_ramp_step" and cols.get(46) == "assist_ramp_cap", (con["format"], cols.get(45), cols.get(46)))
     adv = json.load(open(os.path.join(APP, "config", "settings_adv_udp_layout.json"), encoding="utf-8"))
     f14 = [f for f in adv["fields"] if f["index"] == 14]
     check("page 5435 layout: [14] = assist_ramp_step, 0..10", f14 and f14[0]["name"] == "assist_ramp_step" and "0..10" in f14[0]["rule"], f14)
@@ -55,7 +55,7 @@ def layouts():
 def link_packets():
     import udp_settings as U
     from fake_run14 import ADV_FIELDS, ADV_DEFAULTS
-    for cols, step, want14 in ((47, 1.0, 1.0), (47, 2.5, 2.5), (45, None, 0.0)):
+    for cols, step, want14 in ((49, 1.0, 1.0), (49, 2.5, 2.5), (45, None, 0.0)):
         row = dict(zip(ADV_FIELDS, ADV_DEFAULTS), adv_seq=7.0, spring_stiffness=1.25, standstill_fade_ms=200.0)
         if step is not None:
             row.update(assist_ramp_step=step, assist_ramp_cap=0.0)
@@ -68,15 +68,15 @@ def link_packets():
         p = sent[-1] if sent else None
         check(f"{cols} floats (step in use {step}): an unrelated Confirm (P 0.5) sends [14] = {want14}",
               r["ok"] and p is not None and p[14] == f32(want14) and p[11] == f32(0.5), p)
-        if cols == 47:
+        if cols == 49:
             sent.clear()
             r = lk.press_many({"assist_ramp_step": 0.5})
-            check(f"47 floats: Confirm of the ramp step 0.5 -> one packet, [14] = 0.5, the rest as before",
+            check(f"49 floats: Confirm of the ramp step 0.5 -> one packet, [14] = 0.5, the rest as before",
                   r["ok"] and len(sent) == 1 and sent[0][14] == 0.5 and sent[0][3] == f32(0.8), sent)
             sent.clear()
             for bad in (10.5, -1):
                 r = lk.press_many({"assist_ramp_step": bad})
-                check(f"47 floats: ramp step {bad} refused, nothing sent", not r["ok"] and not sent, (r, sent))
+                check(f"49 floats: ramp step {bad} refused, nothing sent", not r["ok"] and not sent, (r, sent))
             r = lk.press_many({"assist_ramp_cap": 3})
             check("the cap is not a setting (refused, nothing sent)", not r["ok"] and not sent, (r, sent))
 

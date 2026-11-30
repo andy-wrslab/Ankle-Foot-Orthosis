@@ -93,7 +93,9 @@
         ['jam_cut_on', 'Jam cut', '0/1', 0, '1 = on (default)'],
         ['jam_apnm', 'Jam current per torque', 'A/(N·m)', 1, '1 .. 50 (default 7.5)'],
         ['jam_ms', 'Jam time', 'ms', 0, 'whole number 10 .. 2000 (default 150)'],
-        ['fb_filter', 'PI feedback filter', '', 0, '0 = 12 Hz torque (default), 1 = 45 Hz']];
+        ['fb_filter', 'PI feedback filter', '', 0, '0 = 12 Hz torque (default), 1 = 45 Hz'],
+        // run 16g (Andy Nov 30 16:28-16:38): 0 Nm in swing, faded out after toe-off; shown only when echoed
+        ['swing_fade_ms', 'Swing fade-out', 'ms', 0, '-1 = off, 0 = hard cut, 1 .. 300 ms (100 = default)']];
     function guardFmt(f, v) {
         var g = GUARD.filter(function (x) { return x[0] === f; })[0], d = g ? g[3] : 3;
         if (v == null || v === '' || !isFinite(+v)) { return v == null ? '' : String(v); }
@@ -106,6 +108,7 @@
         if (String(v).trim() === '' || !isFinite(x)) { return f.replace(/_/g, ' ') + ': not a number'; }
         if (x < r.min || x > r.max) { return f.replace(/_/g, ' ') + ': ' + x + ' is outside ' + r.min + '..' + r.max; }
         if (r.int && x !== Math.round(x)) { return f.replace(/_/g, ' ') + ': must be a whole number'; }
+        if (f === 'swing_fade_ms' && x !== -1 && x !== 0 && x < 1) { return 'Swing fade-out: -1 (off), 0 (hard cut) or 1 .. 300 ms'; }
         return '';
     }
 
@@ -579,6 +582,11 @@
             var f = inp.getAttribute('data-g');
             if (document.activeElement === inp || S.editing['g-' + f]) { return; }
             if (S.advPend['guard:' + f]) { inp.classList.add('adv-staged'); return; }   // waiting for Confirm
+            if (f === 'swing_fade_ms') {                                       // run 16g only (49-float echo)
+                var srow = inp.closest('label'), shas = (gv.values || {})[f] != null;
+                if (srow && srow.hidden !== !shas) { srow.hidden = !shas; }
+                if (!shas) { return; }
+            }
             inp.disabled = ro;
             inp.classList.toggle('adv-stale', !!gv.frozen);
             var t = guardFmt(f, (gv.values || {})[f]); if (inp.value !== t) { inp.value = t; }

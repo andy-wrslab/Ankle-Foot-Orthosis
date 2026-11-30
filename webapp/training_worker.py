@@ -25,7 +25,7 @@ use (order of round1/settings_adv_udp_layout.json), 29 adv_seq, 30 spring_stiffn
 (read-only; the page ignores it) (RUN15_TAIL). Run 16 ('<44f'): cols 31-43 slack_flag,
 jam_flag (latched until Motor OFF -> ON), slack_count, slack_last_stride, the 8 torque-guard
 settings in use, guard_seq (RUN16_TAIL). Run 16c ('<45f'): col 44 standstill_fade_ms
-(RUN16C_TAIL), 47 (RUN16G_TAIL: assist ramp step / cap). Any layout parses 12, 15, 18, 31, 44, 45 and 47 floats.
+(RUN16C_TAIL), 49 (RUN16G_TAIL: assist ramp step / cap, swing fade / gain). Any layout parses 12, 15, 18, 31, 44, 45 and 49 floats.
 
 Sends ("hb", status) 20 times a second: rates, counters, the latest valid row as
 {name: value} and its age. Answers ("data", names, window_s) requests with the
