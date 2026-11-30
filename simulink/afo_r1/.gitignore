@@ -1,0 +1,5 @@
+slprj/
+*.mldatx
+target_build_*/
+*.bak*
+*.log
