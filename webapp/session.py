@@ -603,6 +603,12 @@ class SessionSetup:
         if tp is None:
             self.status[key] = {"state": "error", "msg": f"no block for {key} in model {self.model()}", "at": time.time()}
             return self.status[key]["msg"]
+        rc = self.ctx.runctl.status or {}
+        if not rc.get("running"):
+            # app stopped / not connected (Dec 10): the page sends side + mass over UDP right
+            # after Start, so say that, not "target writes off" (that is only the old setparam path)
+            self.status[key] = {"state": "pending", "msg": "pending: sent after Start", "at": time.time()}
+            return f"{sp['label']} saved; will be sent right after Start"
         if not self.writes_enabled:
             self.status[key] = {"state": "pending", "msg": "saved, not sent: target writes are disabled (access hold)",
                                 "at": time.time()}
@@ -610,7 +616,6 @@ class SessionSetup:
         if not self._connected():
             self.status[key] = {"state": "pending", "msg": "pending: sent when connected", "at": time.time()}
             return f"{sp['label']} saved; will be sent when connected"
-        rc = self.ctx.runctl.status or {}
         if not rc.get("running"):
             # app stopped (unloaded, or still loaded with ReloadOnStop): Start resets every
             # tunable to the build value, so the value is held and sent right after Start

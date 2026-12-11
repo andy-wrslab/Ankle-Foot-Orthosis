@@ -195,7 +195,9 @@ def top_status(ctx) -> Dict[str, Any]:
     tr_st = ctx.training.get_status()
     tr_age = _age(ctx.training, tr_st) if tr_st.get("packets_ok") else None
     live_now = live_age is not None and live_age < NO_DATA_S
-    running = bool(rc.get("running")) if connected else live_now
+    # a live 5431 stream proves the app runs (Dec 10: after a Speedgoat reboot the boot app ran at
+    # 1000 packets/s while the page's MATLAB still held 'stopped' from before -> grey "No data")
+    running = live_now or (bool(rc.get("running")) if connected else False)
 
     model = ctx.session.model() if connected and rc.get("app") else None
     expects_console = bool(mp.PROFILES.get(model or "", {}).get("console_expected"))
@@ -263,6 +265,8 @@ def top_status(ctx) -> Dict[str, Any]:
             issues.append({"level": "red", "key": "side-differs", "text": "Foot side differs",
                            "detail": ctx.session.side_problem(),
                            "todo": "Pick the correct foot in the side chip (top bar); Motor and Assist stay off."})
+        elif chip["state"] == "pending" and "after Start" in str(chip.get("text", "")):
+            pass   # app stopped: the chosen side goes out with Start (its own confirm); nothing to fix (Dec 10)
         elif chip["state"] == "pending":
             issues.append({"level": "amber", "key": "side-pending", "text": "Foot side pending",
                            "detail": chip["text"], "todo": "It is sent and read back once connected to a running app / right after Start."})
@@ -304,11 +308,13 @@ def top_status(ctx) -> Dict[str, Any]:
                 else:
                     sess.bias_low_since = None
                 if ph == "walk":
-                    pct = b.get("progress_pct")
-                    n = int(round(30 * pct / 100.0)) if pct is not None else None
-                    issues.append({"level": "amber", "key": "calibrating",
-                                   "text": f"Calibrating {n}/30 s" if n is not None else "Calibration walk",
-                                   "detail": b.get("text"), "todo": "Walk normally for about 30 s."})
+                    pct, left = b.get("progress_pct"), b.get("cal_left_s")
+                    txt = ("Calibration walk" if pct is None else
+                           "Calibration: take 5 steps" if left is None else f"Calibration {left} s left")
+                    issues.append({"level": "amber", "key": "calibrating", "text": txt,
+                                   "detail": b.get("text"),
+                                   "todo": "Walk normally: 5 steps start a 30 s countdown; no torque until it ends. "
+                                           "Calibrate FSR restarts it."})
                 elif ph == "unknown":
                     # not actionable: a grey note in the popover only (the button can be green Ready)
                     notes.append("Bi-LSTM state unknown: needs the 15-float console packet")

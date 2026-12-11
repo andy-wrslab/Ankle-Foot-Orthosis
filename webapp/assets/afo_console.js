@@ -1160,7 +1160,7 @@
                     r.exported ? '<span class="exp-st done">Exported</span>' : '<span class="exp-st">Not exported</span>';
                 if (r.split_of && !r.recording) { st += '<span class="hint"> · continues the previous run, joined on export</span>'; }
                 return '<tr' + (r.recording ? ' class="rec"' : ' tabindex="0" aria-selected="' + (r.id === S.selRun) + '"') + ' data-id="' + esc(r.id) + '">' +
-                    '<td class="num l">' + esc(r.row) + '</td><td>' + fmtStart(r.start) + '</td><td class="num">' + fmtDur(r.duration_s) + '</td>' +
+                    '<td class="num l">' + esc(r.row) + '</td><td>' + fmtStart(r.start_local || r.start) + '</td><td class="num">' + fmtDur(r.duration_s) + '</td>' +
                     '<td class="num">' + fmtSize(r.size) + '</td><td>' + (r.participant ? esc(r.participant) : '<span class="hint">none set</span>') + '</td><td>' + st + '</td></tr>';
             }).join('');
             tb.querySelectorAll('tr[data-id]:not(.rec)').forEach(function (tr) {
@@ -1175,29 +1175,43 @@
             if (name.value !== base) { name.value = base; }
         }
         if (!S.exportBusy) {
-            stt.textContent = r ? 'Run ' + r.row + ' · ' + fmtDur(r.duration_s) + ' · ' + fmtSize(r.size) : '';
-            if (!b_conf(btn)) { btn.textContent = r && r.exported ? 'Export again' : 'Export'; }
+            var info = r ? 'Run ' + r.row + ' · ' + fmtDur(r.duration_s) + ' · ' + fmtSize(r.size) : '';
+            if (r && r.exported && r.export) { info = 'Done · saved as ' + r.export.mat.split(/[\\/]/).pop() + ' · ' + info; }
+            else if (r && S.expFail && S.expFail.id === r.id) { info = S.expFail.msg; }
+            stt.textContent = info;
+            if (!b_conf(btn)) { btn.textContent = r && r.exported ? 'Exported' : 'Export'; }
         }
         btn.disabled = !r || !local() || !!S.exportBusy;
-        btn.title = !local() ? 'Export from the OMEN' : '';
+        btn.classList.toggle('done', !!(r && r.exported && !S.exportBusy));
+        btn.title = !local() ? 'Export from the OMEN' : (r && r.exported ? 'Already exported. Click twice to export again (replaces the file; the old one is kept as .bak)' : '');
         $('runsRefresh').hidden = !local();
     }
     function bindTrials() {
         $('expName').addEventListener('input', function () { S.expEdited = true; });
         $('runsRefresh').addEventListener('click', function () {
-            $('runsHint').textContent = 'Reading the file log…';
+            var hint = $('runsHint'), t0 = Date.now();
+            hint.textContent = 'Reading the file log…';
             post('/api/trials/runs/refresh').then(function (r) {
-                $('runsHint').textContent = r.ok ? 'Reading the file log…' : (r.msg || 'Refresh failed');
-                setTimeout(loadRuns, 1500); setTimeout(loadRuns, 5000);
-            });
+                if (!r.ok) { hint.textContent = r.msg || 'Refresh failed'; return; }
+                (function wait() {
+                    getJSON('/api/run/status').then(function (s) {
+                        var j = s.job;
+                        if (j && j.state === 'running' && Date.now() - t0 < 120000) { setTimeout(wait, 500); return; }
+                        hint.textContent = j && j.state && j.state !== 'done' ? 'Refresh failed: see the log' : '';
+                        loadRuns();
+                    }).catch(function () { hint.textContent = ''; loadRuns(); });
+                })();
+            }).catch(function () { hint.textContent = 'Refresh failed'; });
         });
         var btn = $('expBtn');
-        confirmable(btn, function () { var r = selectedRun(); return r && r.exported ? 'Export again' : 'Export'; },
+        confirmable(btn, function () { var r = selectedRun(); return r && r.exported ? 'Exported' : 'Export'; },
             'Replace file?', function () { doExport(true); });
         // a first click on a NOT exported run exports at once (no confirm)
+        // (capture listener: runs before confirmable's, so 'Replace file?' never shows for a new run)
         btn.addEventListener('click', function (e) {
             var r = selectedRun();
-            if (r && !r.exported && btn.classList.contains('confirming')) {
+            if (r && !r.exported && !btn.disabled) {
+                e.stopImmediatePropagation();
                 btn.classList.remove('confirming'); btn.textContent = 'Export'; doExport(false);
             }
         }, true);
@@ -1205,19 +1219,33 @@
     function doExport(replace) {
         var r = selectedRun(); if (!r) { return; }
         var nm = $('expName').value.trim().replace(/\.mat$/i, '');
-        S.exportBusy = true; var btn = $('expBtn'), stt = $('expState');
+        S.exportBusy = true; S.expFail = null; var btn = $('expBtn'), stt = $('expState');
         btn.classList.add('busy'); btn.textContent = 'Exporting…'; btn.disabled = true;
+        // MATLAB's file-log import reports no progress: estimate it from the run size and the
+        // speed of the last export on this PC (default 3.8 MB/s = Dec 10: 99 MB in 26 s)
+        var rate = 3.8e6; try { var sr = Number(window.localStorage.getItem('afo.expRate')); if (sr > 1e5) { rate = sr; } } catch (e) { /* no storage */ }
+        var size = Number(r.size) || 0;
         post('/api/trials/runs/export', {id: r.id, name: nm, replace: !!replace, join: true}).then(function (res) {
-            if (!res.ok) { S.exportBusy = false; btn.classList.remove('busy'); stt.textContent = res.msg || 'Export failed'; renderRuns(); return; }
+            if (!res.ok) { S.exportBusy = false; btn.classList.remove('busy'); S.expFail = {id: r.id, msg: res.msg || 'Export failed'}; renderRuns(); return; }
             var t0 = Date.now();
             (function wait() {
                 getJSON('/api/run/status').then(function (s) {
-                    var j = s.job;
-                    if (j && j.state === 'running' && Date.now() - t0 < 900000) { setTimeout(wait, 1000); return; }
+                    var j = s.job, el = (Date.now() - t0) / 1000;
+                    if (j && j.state === 'running' && el < 900) {
+                        var pct = size > 0 ? Math.min(99, Math.floor(100 * el * rate / size)) : null;
+                        btn.textContent = 'Exporting' + (pct != null ? ' ' + pct + '%' : '…');
+                        stt.textContent = 'Exporting ' + nm + '.mat · ' + mmss(el) + (pct != null ? ' · about ' + pct + '% (estimate from size)' : '');
+                        setTimeout(wait, 1000); return;
+                    }
                     S.exportBusy = false; btn.classList.remove('busy');
-                    stt.textContent = j && j.state === 'done' ? 'Saved ' + nm + '.mat' : 'Export failed: see the log';
+                    if (j && j.state === 'done') {
+                        if (size > 0 && el > 2) { try { window.localStorage.setItem('afo.expRate', String(size / el)); } catch (e) { /* no storage */ } }
+                        btn.textContent = 'Exported'; stt.textContent = 'Done · saved as ' + nm + '.mat';
+                    } else {
+                        S.expFail = {id: r.id, msg: 'Export failed: see the log'}; stt.textContent = S.expFail.msg;
+                    }
                     loadRuns();
-                });
+                }).catch(function () { setTimeout(wait, 2000); });
             })();
         });
     }

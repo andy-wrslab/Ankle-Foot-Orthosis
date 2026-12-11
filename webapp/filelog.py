@@ -51,6 +51,21 @@ def _parse_time(v) -> Optional[dt.datetime]:
     return None
 
 
+# Speedgoat RTC (Dec 10 2026): the target clock was ~14 years behind, so names/folders came out
+# as 2012/2013. A start before 2024 = clock not set -> None (callers fall back to the OMEN clock).
+# A set clock is read as UTC (SLRT file-log timestamps are UTC) unless trials.target_clock: local.
+TARGET_CLOCK_MIN_YEAR = 2024
+
+
+def _host_time(v, clock: str = "utc") -> Optional[dt.datetime]:
+    t = _parse_time(v)
+    if t is None or t.year < TARGET_CLOCK_MIN_YEAR:
+        return None
+    if str(clock).lower() == "local":
+        return t
+    return t.replace(tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+
+
 def _num(v) -> Optional[float]:
     try:
         return float(v)
@@ -156,9 +171,11 @@ class FileLogRuns:
             dur = _num(g(duc))
             run_id = str(g(key)) if key else f"#{r.get('row')}"
             hit = (by_id.get(str(g(idc))) if idc else None) or (by_start.get(str(start)) if start else None)
+            th = _host_time(start, self._target_clock())
             out.append({"id": run_id, "row": r.get("row"), "start": start, "duration_s": dur, "size": g(szc),
+                        "start_local": th.strftime("%Y-%m-%d %H:%M:%S") if th else None,
                         "app": g(apc), "exported": bool(hit), "export": hit,
-                        "participant": (hit or {}).get("sid") or self._participant_at(t0),
+                        "participant": (hit or {}).get("sid") or self._participant_at(th),
                         "participant_source": "export" if hit and hit.get("sid") else "session log",
                         "recording": False, "split_of": None, "_t0": t0})
         # recording: newest run of the running app; split: continuation of the previous run
@@ -191,7 +208,9 @@ class FileLogRuns:
         sid = run.get("participant") or self.ctx.session.sid
         if not sid:
             return {"ok": False, "err": "Unknown participant: set the S-ID first."}
-        t0 = _parse_time(run.get("start")) or dt.datetime.now()
+        t0 = _host_time(run.get("start"), self._target_clock())
+        src = "run start" if t0 else "export time (Speedgoat clock not set)"
+        t0 = t0 or dt.datetime.now()
         day = t0.strftime("%Y%m%d")
         folder = os.path.join(self.ctx.cfg["paths"]["afo_root"], "afo_mat", f"{sid}_{day}")
         used = set()
@@ -201,7 +220,11 @@ class FileLogRuns:
                 if m:
                     used.add(int(m.group(1)))
         nn = max(used) + 1 if used else 1
-        return {"ok": True, "sid": sid, "folder": folder, "name": f"{sid}_{day}_{t0.strftime('%H%M')}_T{nn:02d}"}
+        return {"ok": True, "sid": sid, "folder": folder, "name": f"{sid}_{day}_{t0.strftime('%H%M')}_T{nn:02d}",
+                "time_source": src}
+
+    def _target_clock(self) -> str:
+        return str((self.ctx.cfg.get("trials") or {}).get("target_clock") or "utc")
 
     def find(self, run_id: str) -> Optional[Dict[str, Any]]:
         return next((r for r in self.runs()["runs"] if r["id"] == str(run_id)), None)
@@ -244,7 +267,8 @@ class FileLogRuns:
         meta = self.ctx.session.settings_record()
         meta.update({"sid": d["sid"], "file": mat, "json_path": js, "exported_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                      "file_log_run": {k: run.get(k) for k in ("id", "row", "start", "duration_s", "size", "app")},
-                     "replaced": backups or None, "join_requested": bool(join)})
+                     "replaced": backups or None, "join_requested": bool(join),
+                     "name_time_source": d.get("time_source")})
         key = self.runs()["key_column"] or "#row"
         keyval = run["row"] if key == "#row" else run["id"]
         job = self.ctx.runctl.run_action("save", mat, run.get("app") or "", key, keyval, bool(join), _meta=meta)

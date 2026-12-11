@@ -40,6 +40,7 @@ CONSOLE_TAIL = ["bif_valid", "bif_cal_progress", "bif_bias_ready"]
 
 CHECKLIST = [("side", "Set foot side"), ("bif_mass", "Set mass"), ("bias", "IMU ready"),
              ("walk", "30 s calibration walk")]
+CAL_WALK_S = 30.0         # rt_bif preprocessing.json window_ticks 3000 x 10 ms
 BIF_MASS_MIN = 20.0       # BIF_mass_kg <= 20 -> Bi-LSTM invalid, no assist
 
 
@@ -78,8 +79,15 @@ def bif_status(vals: Dict[str, Any], source: Optional[str]) -> Dict[str, Any]:
         out.update(phase="valid", text="Bi-LSTM: valid")
     else:
         t = "Bi-LSTM: IMU ready · calibration walk"
-        if out["progress_pct"] is not None:
-            t += f" {out['progress_pct']} %"
+        # countdown (Andy Dec 10): progress = (tick - walk_start) / 3000 ticks of 10 ms = 30 s of
+        # clock time from the 5th regular step; 0 = still waiting for those 5 steps
+        out["cal_left_s"] = None
+        if prog is not None:
+            if prog <= 0:
+                t += ": take 5 steps to start the 30 s"
+            else:
+                out["cal_left_s"] = int(math.ceil(CAL_WALK_S * (1.0 - max(0.0, min(1.0, prog)))))
+                t += f" · {out['cal_left_s']} s left"
         if out["state"] in (3, 4, 5):
             t += f" · {out['state_text']}"
         out.update(phase="walk", text=t)

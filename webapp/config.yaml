@@ -140,3 +140,8 @@ session:
   # never written to the Speedgoat, until this is set to true on purpose.
   target_writes_enabled: false
 
+
+# Trials (Dec 10 2026): Speedgoat clock set from the OMEN with speedgoat.setTargetTime;
+# it holds OMEN local time (labelled GMT), so file-log start times are read as local.
+trials:
+  target_clock: local
